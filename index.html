@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control de Asistencia Estudiantil UE2A</title>
+  <meta name="description"
+    content="Sistema de control de asistencia estudiantil por curso. Registra asistencia diaria y genera reportes por día, semana y mes." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <!-- SheetJS (parse CSV / Excel) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- jsPDF + AutoTable (PDF generation) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+
+<body>
+
+  <!-- ═══════════════════════════════════════════════════════
+       HEADER / NAV
+  ═══════════════════════════════════════════════════════ -->
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="brand-icon">📋</div>
+      <div class="brand-text">
+        <span class="brand-title">AsistenciaEdu</span>
+        <span class="brand-sub">Control de Asistencia</span>
+      </div>
+    </div>
+    <nav class="app-nav" role="navigation" aria-label="Navegación principal">
+      <button class="nav-btn active" id="nav-asistencia" onclick="App.navigate('asistencia')" aria-current="page">
+        <span class="nav-icon">✅</span> Asistencia
+      </button>
+      <button class="nav-btn" id="nav-reportes" onclick="App.navigate('reportes')">
+        <span class="nav-icon">📊</span> Reportes
+      </button>
+      <button class="nav-btn" id="nav-estudiantes" onclick="App.navigate('estudiantes')">
+        <span class="nav-icon">👥</span> Estudiantes
+      </button>
+      <button class="nav-btn" id="nav-cursos" onclick="App.navigate('cursos')">
+        <span class="nav-icon">📚</span> Cursos
+      </button>
+    </nav>
+    <button class="hamburger" id="hamburger" onclick="App.toggleMenu()" aria-label="Menú">☰</button>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════════
+       MAIN CONTENT
+  ═══════════════════════════════════════════════════════ -->
+  <main class="app-main">
+
+    <!-- ─── VIEW: ASISTENCIA ─── -->
+    <section id="view-asistencia" class="view active" aria-label="Toma de asistencia">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">Toma de Asistencia</h1>
+          <p class="view-subtitle">Selecciona un curso y fecha para registrar la asistencia</p>
+        </div>
+      </div>
+
+      <div class="filter-bar glass-card">
+        <div class="filter-group">
+          <label for="att-curso" class="filter-label">Curso</label>
+          <select id="att-curso" class="select-input" onchange="AttendanceView.load()">
+            <option value="">— Seleccionar curso —</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="att-fecha" class="filter-label">Fecha</label>
+          <input type="date" id="att-fecha" class="date-input" onchange="AttendanceView.load()" />
+        </div>
+        <div class="filter-group filter-actions">
+          <button class="btn btn-secondary" onclick="AttendanceView.markAll('Asistio')" id="btn-mark-all-asistio">
+            ✅ Todos Asistieron
+          </button>
+        </div>
+      </div>
+
+      <div id="att-empty" class="empty-state glass-card" style="display:none">
+        <div class="empty-icon">🎓</div>
+        <p class="empty-title">Selecciona un curso y fecha</p>
+        <p class="empty-sub">Los estudiantes aparecerán aquí listos para registrar su asistencia.</p>
+      </div>
+
+      <div id="att-no-students" class="empty-state glass-card" style="display:none">
+        <div class="empty-icon">👤</div>
+        <p class="empty-title">No hay estudiantes en este curso</p>
+        <p class="empty-sub">Ve a la sección <strong>Estudiantes</strong> para agregar alumnos a este curso.</p>
+      </div>
+
+      <div id="att-table-wrapper" style="display:none">
+        <div class="glass-card table-card">
+          <div class="table-header-row">
+            <span id="att-course-label" class="table-course-label"></span>
+            <span id="att-date-label" class="table-date-label"></span>
+          </div>
+          <div class="table-responsive">
+            <table class="att-table" id="att-table" aria-label="Lista de asistencia">
+              <thead>
+                <tr>
+                  <th class="col-num">#</th>
+                  <th class="col-name">Apellidos y Nombres</th>
+                  <th class="col-status">Estado</th>
+                  <th class="col-comment">Comentarios / Observaciones</th>
+                </tr>
+              </thead>
+              <tbody id="att-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="save-bar">
+          <div id="att-save-status" class="save-status"></div>
+          <button class="btn btn-primary btn-lg" onclick="AttendanceView.save()" id="btn-save-att">
+            💾 Guardar Asistencia
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── VIEW: REPORTES ─── -->
+    <section id="view-reportes" class="view" aria-label="Reportes de asistencia" style="display:none">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">Reportes de Asistencia</h1>
+          <p class="view-subtitle">Filtra y analiza la asistencia por período y curso</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-secondary" onclick="ReportsView.exportCSV()" id="btn-export-csv">
+            📥 Exportar CSV
+          </button>
+          <button class="btn btn-pdf" onclick="PDFExport.exportReport()" id="btn-export-pdf">
+            📄 Exportar PDF
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-bar glass-card">
+        <div class="filter-group">
+          <label class="filter-label">Período</label>
+          <div class="period-tabs" role="group" aria-label="Filtro de período">
+            <button class="period-tab active" id="tab-dia" onclick="ReportsView.setPeriod('dia')"
+              aria-pressed="true">Día</button>
+            <button class="period-tab" id="tab-semana" onclick="ReportsView.setPeriod('semana')"
+              aria-pressed="false">Semana</button>
+            <button class="period-tab" id="tab-mes" onclick="ReportsView.setPeriod('mes')"
+              aria-pressed="false">Mes</button>
+          </div>
+        </div>
+        <div class="filter-group">
+          <label for="rep-fecha" class="filter-label">Fecha de referencia</label>
+          <input type="date" id="rep-fecha" class="date-input" onchange="ReportsView.render()" />
+        </div>
+        <div class="filter-group">
+          <label for="rep-curso" class="filter-label">Curso (opcional)</label>
+          <select id="rep-curso" class="select-input" onchange="ReportsView.render()">
+            <option value="">— Todos los cursos —</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Stats summary -->
+      <div class="stats-row" id="rep-stats" style="display:none">
+        <div class="stat-card glass-card">
+          <span class="stat-num" id="stat-total">0</span>
+          <span class="stat-label">Registros</span>
+        </div>
+        <div class="stat-card glass-card stat-green">
+          <span class="stat-num" id="stat-asistio">0</span>
+          <span class="stat-label">Asistieron</span>
+        </div>
+        <div class="stat-card glass-card stat-yellow">
+          <span class="stat-num" id="stat-atrasado">0</span>
+          <span class="stat-label">Atrasados</span>
+        </div>
+        <div class="stat-card glass-card stat-red">
+          <span class="stat-num" id="stat-falta">0</span>
+          <span class="stat-label">Faltas</span>
+        </div>
+      </div>
+
+      <div id="rep-empty" class="empty-state glass-card" style="display:none">
+        <div class="empty-icon">📊</div>
+        <p class="empty-title">Sin registros para este período</p>
+        <p class="empty-sub">Registra asistencia en la sección <strong>Asistencia</strong> y vuelve aquí para ver los
+          reportes.</p>
+      </div>
+
+      <div id="rep-content"></div>
+    </section>
+
+    <!-- ─── VIEW: ESTUDIANTES ─── -->
+    <section id="view-estudiantes" class="view" aria-label="Gestión de estudiantes" style="display:none">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">Estudiantes</h1>
+          <p class="view-subtitle">Gestiona el listado de alumnos por curso</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-pdf" onclick="PDFExport.exportStudentList()" id="btn-student-pdf">
+            📄 Lista PDF
+          </button>
+          <button class="btn btn-secondary" onclick="BulkImport.openModal()" id="btn-bulk-import">
+            📥 Importar Masivo
+          </button>
+          <button class="btn btn-primary" onclick="StudentManager.openModal()" id="btn-add-student">
+            + Agregar Estudiante
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-bar glass-card">
+        <div class="filter-group">
+          <label for="stu-filter-curso" class="filter-label">Filtrar por Curso</label>
+          <select id="stu-filter-curso" class="select-input" onchange="StudentManager.render()">
+            <option value="">— Todos los cursos —</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="stu-search" class="filter-label">Buscar</label>
+          <input type="text" id="stu-search" class="text-input" placeholder="Buscar por nombre..."
+            oninput="StudentManager.render()" />
+        </div>
+      </div>
+
+      <div id="stu-empty" class="empty-state glass-card" style="display:none">
+        <div class="empty-icon">👥</div>
+        <p class="empty-title">No hay estudiantes registrados</p>
+        <p class="empty-sub">Haz clic en <strong>+ Agregar Estudiante</strong> o usa <strong>📥 Importar Masivo</strong>
+          para cargar desde CSV/Excel.</p>
+      </div>
+
+      <div id="stu-list" class="glass-card table-card" style="display:none">
+        <div class="table-responsive">
+          <table class="data-table" aria-label="Lista de estudiantes">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Apellidos</th>
+                <th>Nombres</th>
+                <th>Curso</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="stu-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── VIEW: CURSOS ─── -->
+    <section id="view-cursos" class="view" aria-label="Gestión de cursos" style="display:none">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">Cursos</h1>
+          <p class="view-subtitle">Administra los cursos o grupos académicos</p>
+        </div>
+        <button class="btn btn-primary" onclick="CourseManager.openModal()" id="btn-add-course">
+          + Agregar Curso
+        </button>
+      </div>
+
+      <div id="cur-empty" class="empty-state glass-card" style="display:none">
+        <div class="empty-icon">📚</div>
+        <p class="empty-title">No hay cursos registrados</p>
+        <p class="empty-sub">Haz clic en <strong>+ Agregar Curso</strong> para comenzar.</p>
+      </div>
+
+      <div id="cur-grid" class="course-grid"></div>
+    </section>
+
+  </main>
+
+  <!-- ═══════════════════════════════════════════════════════
+       MODALS
+  ═══════════════════════════════════════════════════════ -->
+
+  <!-- Modal: Curso -->
+  <div id="modal-curso" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-curso-title"
+    style="display:none" onclick="CourseManager.closeModal(event)">
+    <div class="modal-box glass-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-curso-title">Nuevo Curso</h2>
+        <button class="modal-close" onclick="CourseManager.closeModal()" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="cur-id" />
+        <div class="form-group">
+          <label for="cur-nombre" class="form-label">Nombre del Curso *</label>
+          <input type="text" id="cur-nombre" class="text-input" placeholder="Ej: 1° Año A, Matemáticas 2B..."
+            maxlength="100" />
+        </div>
+        <div class="form-group">
+          <label for="cur-desc" class="form-label">Descripción (opcional)</label>
+          <input type="text" id="cur-desc" class="text-input" placeholder="Descripción breve del curso..."
+            maxlength="200" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="CourseManager.closeModal()">Cancelar</button>
+        <button class="btn btn-primary" onclick="CourseManager.save()" id="btn-save-course">Guardar Curso</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Estudiante -->
+  <div id="modal-estudiante" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-stu-title"
+    style="display:none" onclick="StudentManager.closeModal(event)">
+    <div class="modal-box glass-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-stu-title">Nuevo Estudiante</h2>
+        <button class="modal-close" onclick="StudentManager.closeModal()" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="stu-id" />
+        <div class="form-group">
+          <label for="stu-apellidos" class="form-label">Apellidos *</label>
+          <input type="text" id="stu-apellidos" class="text-input" placeholder="Ej: García López" maxlength="100" />
+        </div>
+        <div class="form-group">
+          <label for="stu-nombres" class="form-label">Nombres *</label>
+          <input type="text" id="stu-nombres" class="text-input" placeholder="Ej: María José" maxlength="100" />
+        </div>
+        <div class="form-group">
+          <label for="stu-curso" class="form-label">Curso *</label>
+          <select id="stu-curso" class="select-input">
+            <option value="">— Seleccionar curso —</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="StudentManager.closeModal()">Cancelar</button>
+        <button class="btn btn-primary" onclick="StudentManager.save()" id="btn-save-student">Guardar
+          Estudiante</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Importación Masiva -->
+  <div id="modal-bulk" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-bulk-title"
+    style="display:none" onclick="BulkImport.closeModal(event)">
+    <div class="modal-box modal-box-lg glass-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-bulk-title">📥 Importar Estudiantes Masivamente</h2>
+        <button class="modal-close" onclick="BulkImport.closeModal()" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+
+        <!-- Step 1: Curso -->
+        <div class="bulk-step">
+          <div class="bulk-step-num">1</div>
+          <div class="bulk-step-content">
+            <label for="bulk-curso" class="form-label">Selecciona el curso de destino *</label>
+            <select id="bulk-curso" class="select-input">
+              <option value="">— Seleccionar curso —</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Step 2: Archivo -->
+        <div class="bulk-step">
+          <div class="bulk-step-num">2</div>
+          <div class="bulk-step-content">
+            <label class="form-label">Sube tu archivo CSV o Excel</label>
+            <div class="file-drop-zone" onclick="document.getElementById('bulk-file').click()" id="bulk-drop-zone">
+              <div class="file-drop-icon">📂</div>
+              <p class="file-drop-text">Haz clic para seleccionar un archivo</p>
+              <p class="file-drop-hint">Formatos aceptados: <strong>.csv</strong>, <strong>.xlsx</strong>,
+                <strong>.xls</strong></p>
+              <input type="file" id="bulk-file" accept=".csv,.xlsx,.xls" style="display:none"
+                onchange="BulkImport.onFileChange(this); document.getElementById('bulk-drop-zone').querySelector('.file-drop-text').textContent = this.files[0]?.name || 'Haz clic para seleccionar un archivo'" />
+            </div>
+            <p class="bulk-template-hint">
+              ¿No tienes el formato correcto?
+              <button class="link-btn" onclick="BulkImport.downloadTemplate()">📄 Descargar plantilla CSV</button>
+            </p>
+            <p id="bulk-error" class="bulk-error"></p>
+          </div>
+        </div>
+
+        <!-- Step 3: Preview -->
+        <div id="bulk-preview-section" style="display:none">
+          <div class="bulk-step">
+            <div class="bulk-step-num">3</div>
+            <div class="bulk-step-content">
+              <label class="form-label">Vista previa de datos</label>
+              <div id="bulk-preview"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="BulkImport.closeModal()">Cancelar</button>
+        <button class="btn btn-primary" id="btn-confirm-import" onclick="BulkImport.confirmImport()" disabled>
+          📥 Importar estudiantes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar eliminación -->
+  <div id="modal-confirm" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title"
+    style="display:none" onclick="App.closeConfirm(event)">
+    <div class="modal-box modal-box-sm glass-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-confirm-title">Confirmar eliminación</h2>
+        <button class="modal-close" onclick="App.closeConfirm()" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-msg" class="confirm-msg"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="App.closeConfirm()">Cancelar</button>
+        <button class="btn btn-danger" id="btn-confirm-delete">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
